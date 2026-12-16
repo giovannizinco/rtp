@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTP tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#0e0e0e);--card:light-dark(#fff,#191919);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e0,#2c2c2c);--soft:light-dark(#f4f4f2,#222);--red:#e4002b;--r:14px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+input{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:48px;width:100%}
+input:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+button{cursor:pointer;min-height:44px;border:1px solid var(--line);background:var(--card);padding:0 14px;border-radius:10px;transition:background .15s,transform .1s}
+button:active{transform:scale(.97)}
+button:hover{border-color:var(--ink)}
+.neg{color:var(--red)!important}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-top:10px solid var(--ink);padding:18px 0 10px}
+header .top{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(28px,4vw,40px)}
+h1 b{color:var(--red)}
+#st{color:var(--mut);font-size:14px}
+.recap{padding:22px clamp(16px,3vw,28px);background:#141414;color:#fff;border-radius:var(--r);margin-top:6px;border:1px solid #2a2a2a;color-scheme:dark}
+.recap .tot span,.recap .k span,.recap small{color:#a8a8a8!important}
+.recap .ks{border-top-color:#3a3a3a!important}
+.recap strong{color:#fff}
+.recap .neg{color:#ff4d6d!important}
+.recap .chips button{background:transparent;color:#fff;border-color:#444}
+.recap .chips button:hover{border-color:#fff}
+.recap .chips button[aria-pressed=true]{background:var(--red)!important;border-color:var(--red)!important;color:#fff!important}
+.recap .chips input{background:#1f1f1f;color:#fff;border-color:#444}
+.recap .tot strong{white-space:nowrap;font-size:clamp(44px,8vw,96px)}
+@media(max-width:1100px){.recap .big{grid-template-columns:1fr}}
+.big{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr);gap:16px 32px;align-items:end}
+@media(max-width:760px){.big{grid-template-columns:1fr}}
+.tot span,.k span{display:block;font-size:15px;color:var(--mut)}
+.tot strong{display:block;font-stretch:112%;font-weight:800;font-size:clamp(56px,10vw,112px);line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.tot small{color:var(--mut);font-size:15px}
+.ks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
+@media(max-width:520px){.ks{grid-template-columns:1fr 1fr}}
+.k{padding:12px 12px 4px 0}
+.k strong{display:block;font-stretch:112%;font-weight:800;font-size:clamp(24px,3.2vw,34px);line-height:1.1;font-variant-numeric:tabular-nums}
+.k small{color:var(--mut);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px;align-items:end}
+.chips button{min-height:40px;padding:0 14px;border-color:var(--line);font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips label{display:grid;font-size:13px;color:var(--mut);gap:2px;width:150px}
+.chips label input{min-height:40px}
+</style>
+<header class="wrap">
+  <div class="top"><h1>RTP <b>·</b> tracker</h1><span id="st">Caricamento…</span></div>
+</header>
+<div class="wrap"><section class="recap" aria-label="Riepilogo">
+  <div class="big">
+    <div class="tot"><span id="t-lab">Totale del mese</span><strong id="k-tot">—</strong><div class="eq" id="eq"></div><small id="k-per"></small></div>
+    <div class="ks">
+      <div class="k"><span>RTP netto</span><strong id="k-rtp">—</strong><small id="k-rtp-s"></small></div>
+      <div class="k"><span>RTP %</span><strong id="k-pct">—</strong><small>uscite ÷ entrate</small></div>
+      <div class="k"><span>Profit bonus</span><strong id="k-bon">—</strong><small id="k-bon-s"></small></div>
+    </div>
+  </div>
+  <div class="chips" id="chips">
+    <button data-p="oggi">Oggi</button><button data-p="ieri">Ieri</button><button data-p="7">7 giorni</button><button data-p="mese">Questo mese</button><button data-p="mesep">Mese scorso</button><button data-p="tutto">Tutto</button>
+    <label>Dal<input type="date" id="from"></label>
+    <label>Al<input type="date" id="to"></label>
+  </div>
+</section></div>
+
+<style>
+.eq{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:10px 0 4px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.eq .pill{padding:3px 10px;border-radius:999px;color:#fff}
+.eq .pr{background:var(--red)}.eq .pb{background:var(--blue)}
+.eq .pr{background:#e4002b}.eq .pb{background:#2563eb}
+.eq .pn{background:#fff;color:#111}
+.eq i{font-style:normal;color:#a8a8a8}
+:root{--blue:light-dark(#2563eb,#5b8cff)}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px clamp(12px,2vw,20px) 10px;margin-top:16px;position:relative}
+.chart .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.chart h2{font-size:clamp(20px,2.6vw,24px)}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mut);margin:6px 0 4px}
+.key b{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}
+.seg button{border:0;background:transparent;min-height:36px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
+#chart{display:block;width:100%;height:280px;touch-action:pan-y}
+#chart text{font:12px Archivo,sans-serif;fill:var(--mut)}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.45;display:none;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:3}
+#tip b{font-weight:800}
+.chart .none{color:var(--mut);padding:40px 0;text-align:center}
+</style>
+<div class="wrap">
+<section class="chart" aria-label="Andamento RTP e rigiro bonus">
+  <div class="hd"><h2>Andamento</h2>
+    <div class="seg" id="seg"><button data-m="cum" aria-pressed="true">Cumulato</button><button data-m="day" aria-pressed="false">Per giorno</button></div></div>
+  <div class="key"><span><b style="background:var(--red)"></b>Movimenti RTP</span><span><b style="background:var(--blue)"></b>Rigiro bonus</span><span><b style="background:var(--ink);height:4px;vertical-align:3px"></b>Netto (RTP + bonus)</span></div>
+  <svg id="chart" role="img" aria-label="Grafico RTP, bonus e netto"></svg>
+  <p class="none" id="ch-none" hidden>Nessun dato nel periodo.</p>
+  <div id="tip"></div>
+</section>
+</div>
+
+<style>
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;padding-top:28px;padding-bottom:8px}
+@media(max-width:860px){.cols{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:var(--r);padding:clamp(16px,2.4vw,24px);border:1px solid var(--line)}
+.card h2{font-size:clamp(24px,3vw,30px);display:flex;align-items:center;gap:10px}
+.card h2::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--red)}
+#c-bonus h2::before{background:var(--ink)}
+.card .sub{color:var(--mut);font-size:15px;margin:4px 0 14px}
+form.add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:var(--soft);padding:14px;border-radius:12px}
+form.add label{display:grid;font-size:14px;color:var(--mut);gap:4px}
+form.add .pr{grid-column:1/-1}
+form.add .pr input{font-weight:600}
+form.add .amt{font-size:22px;font-weight:700;text-align:right;min-height:56px}
+.qp{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:-2px}
+.qp:empty{display:none}
+.qp button{min-height:34px;padding:0 12px;border-radius:999px;font-size:14px}
+.qp button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+form.add .row{grid-column:1/-1;display:flex;gap:8px}
+form.add .go{flex:1;background:var(--red);border-color:var(--red);color:#fff;font-weight:800;font-size:17px;min-height:54px}
+form.add .rep{min-height:54px;font-size:15px}
+.today{margin:10px 2px 0;font-size:14px;color:var(--mut)}
+.list{margin-top:10px}
+.day{display:flex;justify-content:space-between;gap:10px;font-weight:700;padding:16px 2px 6px;font-size:15px}
+.day .n{font-weight:800}
+.it{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:4px;align-items:center;background:var(--soft);border-radius:10px;padding:4px;margin-bottom:4px}
+.it input{border-color:transparent;background:transparent;text-align:right;font-variant-numeric:tabular-nums;min-height:42px;padding:6px 8px}
+.it input.p{text-align:left;font-weight:600}
+.it input:hover{border-color:var(--line);background:var(--card)}
+.it .v{text-align:right;font-weight:700;padding-right:6px;font-variant-numeric:tabular-nums}
+.it .act{display:flex;gap:4px}
+.it .act button{min-height:40px;padding:0 10px;font-size:14px}
+.it .act .del{color:var(--red);width:40px;padding:0}
+.lh{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:4px;font-size:13px;color:var(--mut);padding:8px 4px 0}
+.lh span{text-align:right;padding-right:8px}.lh span:first-child{text-align:left;padding-left:8px}.lh i{width:126px}
+@media(max-width:560px){.it,.lh{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}.it input.p{grid-column:1/-1}.it .act{grid-column:1/-1;justify-content:flex-end}.lh span:first-child,.lh i{display:none}}
+.empty{color:var(--mut);padding:16px 2px}
+.more{margin-top:10px;width:100%}
+</style>
+<div class="cols wrap">
+  <section class="card" id="c-rtp">
+    <h2>Movimenti RTP</h2>
+    <p class="sub">Netto = uscita − entrata</p>
+    <form class="add" data-t="rtp">
+      <label class="pr">Promo<input name="promo" list="dl-promo" autocomplete="off" placeholder="es. Planetwin"></label>
+      <div class="qp" data-qp></div>
+      <label>Entrata €<input class="amt" name="entrata" inputmode="decimal" placeholder="0,00"></label>
+      <label>Uscita €<input class="amt" name="uscita" inputmode="decimal" placeholder="0,00"></label>
+      <div class="row"><button class="go">+ Aggiungi</button><button type="button" class="rep" data-rep="rtp">Ripeti ultimo</button></div>
+    </form>
+    <p class="today" data-today></p>
+    <div class="list" id="l-rtp"></div>
+  </section>
+  <section class="card" id="c-bonus">
+    <h2>Rigiro bonus</h2>
+    <p class="sub">Profit = quanto esce dal bonus (10 di bonus, esce 1 → +1 €)</p>
+    <form class="add" data-t="bonus">
+      <label class="pr">Promo<input name="promo" list="dl-promo" autocomplete="off" placeholder="es. Planetwin"></label>
+      <div class="qp" data-qp></div>
+      <label>Bonus €<input class="amt" name="entrata" inputmode="decimal" placeholder="0,00"></label>
+      <label>Uscita €<input class="amt" name="uscita" inputmode="decimal" placeholder="0,00"></label>
+      <div class="row"><button class="go">+ Aggiungi</button><button type="button" class="rep" data-rep="bonus">Ripeti ultimo</button></div>
+    </form>
+    <p class="today" data-today></p>
+    <div class="list" id="l-bonus"></div>
+  </section>
+</div>
+
+<style>
+#s-sum,#s-promo{padding-top:30px}
+#s-sum .scroll,#s-promo .scroll{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:4px 12px}
+#s-promo table{min-width:560px}
+#s-sum .hd,#s-promo .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+h2.s{font-size:clamp(24px,3vw,30px)}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line)}
+thead th{font-size:13px;color:var(--mut);font-weight:500;text-align:left;border-bottom:2px solid var(--ink)}
+tfoot td{font-weight:800;border-top:3px solid var(--ink);border-bottom:0;font-size:17px}
+td.tt{font-weight:700}
+footer{padding:28px 0 48px;color:var(--mut);font-size:14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;display:none;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 32px)}
+#toast button{background:transparent;color:var(--bg);border-color:var(--bg);min-height:38px}
+</style>
+<section class="wrap" id="s-sum">
+  <div class="hd"><h2 class="s">Riepilogo per giorno</h2><button id="copy">Copia CSV del periodo</button></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Giorno</th><th class="n">RTP entrate</th><th class="n">RTP uscite</th><th class="n">RTP netto</th><th class="n">RTP %</th><th class="n">Bonus</th><th class="n">Profit bonus</th><th class="n">Totale</th></tr></thead>
+    <tbody id="tb-sum"></tbody><tfoot id="tf-sum"></tfoot></table></div>
+</section>
+<section class="wrap" id="s-promo">
+  <div class="hd"><h2 class="s">Per promo</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Promo</th><th class="n">Movimenti</th><th class="n">RTP netto</th><th class="n">RTP %</th><th class="n">Profit bonus</th><th class="n">Totale</th></tr></thead>
+    <tbody id="tb-promo"></tbody></table></div>
+</section>
+<datalist id="dl-promo"></datalist>
+<footer class="wrap">Chiunque abbia il link vede e modifica gli stessi movimenti. La pagina si aggiorna da sola ogni pochi secondi; i dati sono salvati nel foglio Google collegato.</footer>
+<div id="toast" role="status"><span id="tmsg"></span><button id="undo">Annulla</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const num=v=>{const n=parseFloat(String(v??'').replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:0};
+const eur=n=>n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const sgn=n=>(n>0?'+':'')+eur(n);
+const pct=(a,b)=>b?(a/b*100).toLocaleString('it-IT',{maximumFractionDigits:1})+'%':'—';
+const neg=n=>n<0?'neg':'';
+const dIt=s=>{const[y,m,d]=s.split('-');return d+'/'+m+'/'+y};
+const dLong=s=>s===today()?'Oggi':new Date(s+'T12:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+const fin=v=>v===''||v==null?'':String(v).replace('.',',');
+const newId=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const KEY='rtp-tracker-v1',FKEY='rtp-tracker-filter';
+const LABS={oggi:'Totale di oggi',ieri:'Totale di ieri','7':'Totale ultimi 7 giorni',mese:'Totale del mese',mesep:'Totale mese scorso',tutto:'Totale complessivo',custom:'Totale del periodo'};
+
+let rows=new Map(),store=null,editing=false,pending=false,showAll={rtp:false,bonus:false};
+let filt={p:'mese',from:'',to:''};
+try{const f=JSON.parse(localStorage.getItem(FKEY)||'{}');filt.p=f.p||'mese';filt.from=f.from||'';filt.to=f.to||''}catch(e){}
+
+const status=t=>$('#st').textContent=t;
+
+/* storage: API Google Apps Script (dati nel Google Sheet su fritzbonus) */
+const API='https://script.google.com/macros/s/AKfycbyrIG6ylEtvcUepj--BHsdRhIzk_u4C44cKxO7US7M8gCkbth-R00p_CBCVbkYr9gg/exec';
+async function call(action,data){
+  const r=await fetch(API,{method:'POST',credentials:'omit',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,data})});
+  const j=await r.json();
+  if(!j||!j.ok)throw new Error(j&&j.error||'Errore del server');
+  return j.result;
+}
+let ver=null,inflight=0;
+async function sync(){
+  if(inflight)return;
+  try{
+    const r=await call('getAll',ver);
+    if(r&&r.rows&&!inflight){ver=r.v;rows=new Map(r.rows.map(o=>[o.id,o]));render()}
+    else if(r)ver=r.v;
+    status('● Online · tutti vedono gli stessi dati');
+  }catch(e){status('Connessione persa, riprovo…')}
+}
+function write(fn,arg){
+  inflight++;status('Salvataggio…');
+  call(fn,arg).then(()=>{inflight--;ver=null;sync()}).catch(e=>{inflight--;err(e);ver=null;sync()});
+}
+function initDb(){
+  store={set:(id,o)=>write('upsert',o),del:id=>write('remove',id)};
+  sync();setInterval(sync,4000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+}
+function err(e){status('Errore di salvataggio: '+(e&&e.message||'riprova'))}
+function put(o){rows.set(o.id,o);render();store&&store.set(o.id,o)}
+function drop(id){rows.delete(id);render();store&&store.del(id)}
+
+/* filter */
+function range(p){
+  const d=new Date(),y=d.getFullYear(),m=d.getMonth();
+  if(p==='oggi')return[today(),today()];
+  if(p==='ieri'){const x=ymd(new Date(y,m,d.getDate()-1));return[x,x]}
+  if(p==='7')return[ymd(new Date(y,m,d.getDate()-6)),today()];
+  if(p==='mese')return[ymd(new Date(y,m,1)),ymd(new Date(y,m+1,0))];
+  if(p==='mesep')return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0))];
+  return['',''];
+}
+function setP(p){filt.p=p;[filt.from,filt.to]=range(p);syncF();render()}
+function syncF(){
+  $('#from').value=filt.from;$('#to').value=filt.to;
+  for(const b of document.querySelectorAll('#chips button'))b.setAttribute('aria-pressed',b.dataset.p===filt.p);
+  try{localStorage.setItem(FKEY,JSON.stringify(filt))}catch(e){}
+}
+const inRange=r=>(!filt.from||r.date>=filt.from)&&(!filt.to||r.date<=filt.to);
+
+/* render */
+const val=r=>r.tipo==='rtp'?num(r.uscita)-num(r.entrata):num(r.uscita);
+const sum=(a,f)=>a.reduce((s,r)=>s+(f==='v'?val(r):num(r[f])),0);
+function group(list){const g=new Map();for(const r of list){if(!g.has(r.date))g.set(r.date,[]);g.get(r.date).push(r)}return g}
+const all=()=>[...rows.values()].filter(r=>r&&r.date&&(r.tipo==='rtp'||r.tipo==='bonus'));
+
+function render(){
+  if(editing){pending=true;return}
+  pending=false;
+  const list=all().filter(inRange).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.ord||0)-(b.ord||0));
+  for(const t of['rtp','bonus'])renderList(t,list.filter(r=>r.tipo===t));
+  renderSum(list);renderPromo(list);renderQuick();
+  const td=all().filter(r=>r.date===today());
+  for(const el of document.querySelectorAll('[data-today]')){
+    const t=el.closest('.card').id==='c-rtp'?'rtp':'bonus',rs=td.filter(r=>r.tipo===t),v=sum(rs,'v');
+    el.textContent=`Oggi ${dIt(today())}: ${rs.length} movimenti · ${sgn(v)}`;
+  }
+}
+function renderList(t,list){
+  const g=[...group(list)];const lim=showAll[t]?g.length:5;let h='';
+  if(list.length)h+=`<div class="lh"><span>Promo</span><span>${t==='rtp'?'Entrata':'Bonus'}</span><span>Uscita</span><span>${t==='rtp'?'Netto':'Profit'}</span><i></i></div>`;
+  for(const[d,rs]of g.slice(0,lim)){
+    const v=sum(rs,'v');
+    h+=`<div class="day"><span>${esc(dLong(d))} <span style="color:var(--mut);font-weight:400">· ${rs.length}</span></span><span class="n ${neg(v)}">${sgn(v)}</span></div>`;
+    h+=rs.map(r=>{const v=val(r);return `<div class="it" data-id="${esc(r.id)}">
+      <input class="p" data-f="promo" list="dl-promo" value="${esc(r.promo||r.nome||'')}" placeholder="Promo" aria-label="Promo" autocomplete="off">
+      <input data-f="entrata" inputmode="decimal" value="${esc(fin(r.entrata))}" aria-label="${t==='rtp'?'Entrata':'Bonus'}">
+      <input data-f="uscita" inputmode="decimal" value="${esc(fin(r.uscita))}" aria-label="Uscita">
+      <span class="v ${neg(v)}">${sgn(v)}</span>
+      <span class="act"><button data-a="dup">Duplica</button><button class="del" data-a="del" aria-label="Elimina">✕</button></span></div>`}).join('');
+  }
+  if(g.length>5)h+=`<button class="more" data-more="${t}">${showAll[t]?'Mostra meno giorni':'Mostra tutti i '+g.length+' giorni'}</button>`;
+  $('#l-'+t).innerHTML=h||'<p class="empty">Nessun movimento nel periodo.</p>';
+}
+function totals(list){
+  const R=list.filter(r=>r.tipo==='rtp'),B=list.filter(r=>r.tipo==='bonus');
+  const re=sum(R,'entrata'),ru=sum(R,'uscita'),be=sum(B,'entrata'),bp=sum(B,'uscita');
+  return{re,ru,rn:ru-re,be,bp,tt:ru-re+bp};
+}
+const sumRow=(lab,x)=>`<td>${lab}</td><td class="n">${eur(x.re)}</td><td class="n">${eur(x.ru)}</td><td class="n ${neg(x.rn)}">${sgn(x.rn)}</td><td class="n">${pct(x.ru,x.re)}</td><td class="n">${eur(x.be)}</td><td class="n">${sgn(x.bp)}</td><td class="n tt ${neg(x.tt)}">${sgn(x.tt)}</td>`;
+function renderSum(list){
+  const g=group(list);
+  $('#tb-sum').innerHTML=[...g].map(([d,rs])=>`<tr>${sumRow(esc(dIt(d))+' <span style="color:var(--mut)">'+esc(new Date(d+'T12:00').toLocaleDateString('it-IT',{weekday:'short'}))+'</span>',totals(rs))}</tr>`).join('')||'<tr><td colspan="8" class="empty">Nessun dato nel periodo.</td></tr>';
+  const x=totals(list);
+  $('#tf-sum').innerHTML=list.length?`<tr>${sumRow('Totale',x)}</tr>`:'';
+  const set=(id,t,c)=>{const e=$(id);e.textContent=t;if(c!=null)e.className=c};
+  set('#t-lab',LABS[filt.p]||LABS.custom);
+  set('#k-tot',sgn(x.tt),neg(x.tt));
+  $('#eq').innerHTML=`<span class="pill pr">RTP ${esc(sgn(x.rn))}</span><i>+</i><span class="pill pb">Bonus ${esc(sgn(x.bp))}</span><i>=</i><span class="pill pn">Netto ${esc(sgn(x.tt))}</span>`;
+  chartData=buildChart(list);draw();
+  set('#k-per',(filt.from?`${dIt(filt.from)} → ${dIt(filt.to||today())}`:'Tutto lo storico')+` · ${g.size} giorni · ${list.length} movimenti`);
+  set('#k-rtp',sgn(x.rn),neg(x.rn));set('#k-rtp-s',`${eur(x.re)} dentro · ${eur(x.ru)} fuori`);
+  set('#k-pct',pct(x.ru,x.re));
+  set('#k-bon',sgn(x.bp),neg(x.bp));set('#k-bon-s',`su ${eur(x.be)} · conv. ${pct(x.bp,x.be)}`);
+}
+
+/* chart */
+let chartData=[],mode='cum';
+try{mode=localStorage.getItem('rtp-chart-mode')||'cum'}catch(e){}
+function buildChart(list){
+  const g=group(list),ds=[...g.keys()].sort();if(!ds.length)return[];
+  const a=filt.from&&filt.from<ds[0]&&filt.p!=='tutto'?filt.from:ds[0];
+  let b=filt.to&&filt.to<today()?filt.to:today();if(b<ds[ds.length-1])b=ds[ds.length-1];
+  const out=[];let cr=0,cb=0;
+  for(let d=new Date(a+'T12:00');ymd(d)<=b&&out.length<500;d.setDate(d.getDate()+1)){
+    const k=ymd(d),x=totals(g.get(k)||[]);cr+=x.rn;cb+=x.bp;out.push({d:k,r:x.rn,b:x.bp,cr,cb});
+  }
+  return out;
+}
+function nice(span){const p=10**Math.floor(Math.log10(span||1)),f=span/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
+function draw(){
+  const svg=$('#chart'),none=$('#ch-none'),D=chartData;
+  for(const b of document.querySelectorAll('#seg button'))b.setAttribute('aria-pressed',b.dataset.m===mode);
+  if(!D.length){svg.style.display='none';none.hidden=false;return}
+  svg.style.display='';none.hidden=true;
+  const W=svg.clientWidth||600,H=280,L=62,R=mode==='cum'?78:12,T=14,B=28,iw=W-L-R,ih=H-T-B;
+  const cum=mode==='cum';
+  let lo=0,hi=0;
+  for(const p of D){
+    if(cum){lo=Math.min(lo,p.cr,p.cb,p.cr+p.cb);hi=Math.max(hi,p.cr,p.cb,p.cr+p.cb)}
+    else{const pos=Math.max(p.r,0)+Math.max(p.b,0),ng=Math.min(p.r,0)+Math.min(p.b,0);lo=Math.min(lo,ng);hi=Math.max(hi,pos)}
+  }
+  if(lo===hi){hi=10;lo=-10}
+  const st=nice((hi-lo)/4);lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
+  const y=v=>T+(hi-v)/(hi-lo)*ih;
+  const n=D.length,band=iw/n,x=i=>cum?(n===1?L+iw/2:L+i*(iw/(n-1))):L+band*(i+.5);
+  const k=v=>v.toLocaleString('it-IT',{maximumFractionDigits:0});
+  let s='';
+  for(let v=lo;v<=hi+1e-9;v+=st)s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v)<1e-9?'var(--ink)':'var(--line)'}" stroke-width="${Math.abs(v)<1e-9?1.5:1}"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${k(v)} €</text>`;
+  const every=Math.max(1,Math.ceil(n/Math.max(2,Math.floor(iw/64))));
+  D.forEach((p,i)=>{if(i%every===0||i===n-1&&n<=31){const[,m,dd]=p.d.split('-');s+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${dd}/${m}</text>`}});
+  if(cum){
+    const line=(f,c,w)=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" points="${D.map((p,i)=>x(i)+','+y(f(p))).join(' ')}"/>`;
+    const area=`<polygon fill="var(--blue)" opacity=".12" points="${D.map((p,i)=>x(i)+','+y(p.cr+p.cb)).join(' ')} ${D.map((p,i)=>x(i)+','+y(p.cr)).reverse().join(' ')}"/>`;
+    s+=area+line(p=>p.cr,'var(--red)',2.5)+line(p=>p.cb,'var(--blue)',2.5)+line(p=>p.cr+p.cb,'var(--ink)',3.5);
+    const e=D[n-1],labs=[[e.cr,'RTP','var(--red)'],[e.cb,'Bonus','var(--blue)'],[e.cr+e.cb,'Netto','var(--ink)']].map(([v,t,c])=>({v,t,c,yy:y(v)})).sort((a,b)=>a.yy-b.yy);
+    for(let i=1;i<labs.length;i++)if(labs[i].yy-labs[i-1].yy<15)labs[i].yy=labs[i-1].yy+15;
+    for(const l of labs)s+=`<circle cx="${x(n-1)}" cy="${y(l.v)}" r="4" fill="${l.c}"/><text x="${x(n-1)+8}" y="${l.yy+4}" style="fill:${l.c};font-weight:700">${l.t} ${k(l.v)}</text>`;
+  }else{
+    const bw=Math.max(3,Math.min(34,band*.62));
+    D.forEach((p,i)=>{
+      let up=0,dn=0;
+      for(const[v,c]of[[p.r,'var(--red)'],[p.b,'var(--blue)']]){
+        if(!v)continue;
+        const a=v>0?up:dn,b2=a+v;if(v>0)up=b2;else dn=b2;
+        const y1=y(Math.max(a,b2)),h=Math.max(1,Math.abs(y(a)-y(b2)));
+        s+=`<rect x="${x(i)-bw/2}" y="${y1}" width="${bw}" height="${h}" rx="3" fill="${c}"/>`;
+      }
+      if(p.r||p.b)s+=`<line x1="${x(i)-bw/2-3}" x2="${x(i)+bw/2+3}" y1="${y(p.r+p.b)}" y2="${y(p.r+p.b)}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>`;
+    });
+  }
+  s+=`<line id="hl" y1="${T}" y2="${T+ih}" stroke="var(--mut)" stroke-dasharray="3 3" style="display:none"/><rect id="hit" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+  const hit=svg.querySelector('#hit'),hl=svg.querySelector('#hl'),tip=$('#tip');
+  const move=ev=>{
+    const r=svg.getBoundingClientRect(),px=ev.clientX-r.left;
+    let i=cum?(n===1?0:Math.round((px-L)/(iw/(n-1)))):Math.floor((px-L)/band);i=Math.max(0,Math.min(n-1,i));
+    const p=D[i],rv=cum?p.cr:p.r,bv=cum?p.cb:p.b;
+    hl.setAttribute('x1',x(i));hl.setAttribute('x2',x(i));hl.style.display='';
+    tip.innerHTML=`<b>${esc(dIt(p.d))}</b>${cum?' · cumulato':''}<br><span style="color:#ff7a90">RTP ${esc(sgn(rv))}</span><br><span style="color:#8fb0ff">Bonus ${esc(sgn(bv))}</span><br><b>Netto ${esc(sgn(rv+bv))}</b>`;
+    tip.style.display='block';
+    const cr=svg.parentElement.getBoundingClientRect();let tx=r.left-cr.left+x(i)+12;
+    if(tx+tip.offsetWidth>cr.width-8)tx=r.left-cr.left+x(i)-tip.offsetWidth-12;
+    tip.style.left=Math.max(8,tx)+'px';tip.style.top=(r.top-cr.top+20)+'px';
+  };
+  hit.addEventListener('pointermove',move);hit.addEventListener('pointerdown',move);
+  hit.addEventListener('pointerleave',()=>{tip.style.display='none';hl.style.display='none'});
+}
+const chartRO=new ResizeObserver(()=>draw());chartRO.observe($('#chart'));
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;try{localStorage.setItem('rtp-chart-mode',mode)}catch(_){}draw()});
+
+function renderPromo(list){
+  const g=new Map();
+  for(const r of list){const k=pName(r)||'Senza promo';if(!g.has(k))g.set(k,[]);g.get(k).push(r)}
+  const arr=[...g].map(([p,rs])=>[p,rs,totals(rs)]).sort((a,b)=>b[2].tt-a[2].tt);
+  $('#tb-promo').innerHTML=arr.map(([p,rs,x])=>`<tr><td><b>${esc(p)}</b></td><td class="n">${rs.length}</td><td class="n ${neg(x.rn)}">${sgn(x.rn)}</td><td class="n">${pct(x.ru,x.re)}</td><td class="n">${sgn(x.bp)}</td><td class="n tt ${neg(x.tt)}">${sgn(x.tt)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nessun dato nel periodo.</td></tr>';
+}
+
+/* add */
+function addRow(t,promo,entrata,uscita){
+  const date=today();
+  const ord=all().filter(r=>r.tipo===t&&r.date===date).reduce((m,r)=>Math.max(m,r.ord||0),0)+1;
+  put({id:newId(),tipo:t,date,promo,entrata,uscita,ord,ts:Date.now()});
+  if(!inRange({date}))setP('oggi');
+}
+for(const f of document.querySelectorAll('form.add')){
+  f.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(!f.entrata.value&&!f.uscita.value){f.entrata.focus();return}
+    addRow(f.dataset.t,f.promo.value.trim(),num(f.entrata.value),num(f.uscita.value));
+    f.entrata.focus();f.entrata.select();
+  });
+  f.promo.addEventListener('input',()=>renderQuick());
+  f.querySelector('[data-qp]').addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    f.promo.value=b.dataset.v;renderQuick();f.entrata.focus();
+  });
+}
+const pName=r=>String(r.promo||r.nome||'').trim();
+function recentPromos(t){
+  const seen=new Map();
+  for(const r of all().filter(x=>!t||x.tipo===t).sort((a,b)=>(b.ts||0)-(a.ts||0))){const p=pName(r);if(p&&!seen.has(p.toLowerCase()))seen.set(p.toLowerCase(),p)}
+  return[...seen.values()];
+}
+function renderQuick(){
+  for(const f of document.querySelectorAll('form.add')){
+    const cur=f.promo.value.trim().toLowerCase();
+    f.querySelector('[data-qp]').innerHTML=recentPromos(f.dataset.t).slice(0,6).map(p=>`<button type="button" data-v="${esc(p)}" class="${p.toLowerCase()===cur?'on':''}">${esc(p)}</button>`).join('');
+  }
+  $('#dl-promo').innerHTML=recentPromos().map(p=>`<option value="${esc(p)}">`).join('');
+}
+for(const b of document.querySelectorAll('[data-rep]'))b.addEventListener('click',()=>{
+  const t=b.dataset.rep,last=all().filter(r=>r.tipo===t).sort((a,b)=>(b.ts||0)-(a.ts||0))[0];
+  if(!last){toast('Nessun movimento da ripetere');return}
+  addRow(t,pName(last),last.entrata,last.uscita);toast(`Ripetuto: ${pName(last)?pName(last)+' · ':''}${eur(num(last.entrata))} / ${eur(num(last.uscita))}`);
+});
+
+/* list edits */
+for(const t of['rtp','bonus']){
+  const l=$('#l-'+t);
+  l.addEventListener('focusin',e=>{if(e.target.matches('input'))editing=true});
+  l.addEventListener('focusout',()=>{editing=false;setTimeout(()=>{if(!editing&&pending)render()},0)});
+  l.addEventListener('change',e=>{
+    const i=e.target,it=i.closest('.it'),r=it&&rows.get(it.dataset.id);if(!r)return;
+    const o={...r,[i.dataset.f]:i.dataset.f==='promo'?i.value.trim():num(i.value)};
+    rows.set(o.id,o);store&&store.set(o.id,o);editing=false;render();
+  });
+  l.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input'))e.target.blur()});
+  l.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.more){showAll[t]=!showAll[t];render();return}
+    const r=rows.get(b.closest('.it').dataset.id);if(!r)return;
+    editing=false;
+    if(b.dataset.a==='dup'){
+      const next=all().filter(x=>x.tipo===r.tipo&&x.date===r.date&&(x.ord||0)>(r.ord||0)).reduce((m,x)=>Math.min(m,x.ord),Infinity);
+      put({...r,id:newId(),ord:next===Infinity?(r.ord||0)+1:((r.ord||0)+next)/2,ts:Date.now()});
+    }else{drop(r.id);toast('Movimento eliminato',()=>put(r))}
+  });
+}
+let tt;
+function toast(m,undo){
+  $('#tmsg').textContent=m;const el=$('#toast'),u=$('#undo');el.style.display='flex';
+  u.style.display=undo?'':'none';u.onclick=()=>{undo&&undo();el.style.display='none'};
+  clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',5000);
+}
+
+/* filter events */
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setP(b.dataset.p)});
+$('#from').addEventListener('change',e=>{filt.from=e.target.value;filt.p='custom';syncF();render()});
+$('#to').addEventListener('change',e=>{filt.to=e.target.value;filt.p='custom';syncF();render()});
+
+/* csv */
+$('#copy').addEventListener('click',async()=>{
+  const list=all().filter(inRange).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ord||0)-(b.ord||0));
+  const csv=['Data;Sezione;Promo;Entrata;Uscita;Netto/Profit',...list.map(r=>[dIt(r.date),r.tipo==='rtp'?'RTP':'Rigiro bonus','"'+pName(r).replace(/"/g,'""')+'"',fin(num(r.entrata)),fin(num(r.uscita)),fin(+val(r).toFixed(2))].join(';'))].join('\n');
+  try{await navigator.clipboard.writeText(csv);toast('CSV copiato: incollalo in Excel o Sheets')}catch(e){toast('Copia non riuscita in questo browser')}
+});
+
+if(filt.p!=='custom')[filt.from,filt.to]=range(filt.p);
+syncF();render();initDb();
+}
+</script>
+</body>
+</html>
